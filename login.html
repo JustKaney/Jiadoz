@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jiadoz - Sign in</title><link rel="stylesheet" href="css/style.css">
+</head>
+<body class="auth-body">
+<main class="auth-card">
+  <h1 class="logo">Jiadoz<span>.</span></h1>
+  <p class="muted" id="auth-sub">Create an account or sign in to start creating</p>
+
+  <!-- OAuth row (demo stubs - real OAuth needs client IDs from Google/Apple/Facebook dev consoles) -->
+  <div class="oauth-row">
+    <button class="oauth-btn" onclick="oauthNotice('Google')"><img src="https://www.google.com/favicon.ico" alt=""> Google</button>
+    <button class="oauth-btn" onclick="oauthNotice('Facebook')">Facebook</button>
+    <button class="oauth-btn" onclick="oauthNotice('Apple')">Apple</button>
+  </div>
+  <div class="divider"><span>or</span></div>
+
+  <!-- LOGIN -->
+  <section id="step-login">
+    <input id="li-email" type="email" placeholder="Email address" autocomplete="email">
+    <input id="li-pass" type="password" placeholder="Password" autocomplete="current-password">
+    <button class="primary" onclick="doLogin()">Continue</button>
+    <p class="muted center">No account? <a href="#" onclick="show('signup1');return false">Sign up</a></p>
+  </section>
+
+  <!-- SIGNUP step 1: identity -->
+  <section id="step-signup1" class="hidden">
+    <input id="su-name" placeholder="Full name">
+    <div class="row">
+      <input id="su-age" type="number" min="5" max="120" placeholder="Age">
+      <select id="su-sex"><option value="">Sex…</option><option>Male</option><option>Female</option><option>Other</option></select>
+    </div>
+    <input id="su-email" type="email" placeholder="Email address">
+    <input id="su-pass" type="password" placeholder="Create password" autocomplete="new-password">
+    <button class="primary" onclick="signupNext(2)">Continue</button>
+  </section>
+
+  <!-- SIGNUP step 2: how did you hear about us -->
+  <section id="step-signup2" class="hidden">
+    <h2>How did you hear about Jiadoz?</h2>
+    <div class="choice-grid" id="source-grid"></div>
+    <button class="primary" onclick="signupNext(3)">Continue</button>
+  </section>
+
+  <!-- SIGNUP step 3: how will you use it -->
+  <section id="step-signup3" class="hidden">
+    <h2>How do you want to use Jiadoz?</h2>
+    <div class="choice-grid" id="usage-grid"></div>
+    <button class="primary" onclick="finishSignup()">Create account</button>
+  </section>
+
+  <p class="error" id="auth-error"></p>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let draft = { source: "", usage: "" };
+function show(step) {
+  ["login","signup1","signup2","signup3"].forEach(s => $("#step-"+s).classList.add("hidden"));
+  $("#step-"+step).classList.remove("hidden"); $("#auth-error").textContent = "";
+  $("#auth-sub").textContent = { login:"Welcome back", signup1:"Create your account",
+    signup2:"A couple of quick questions", signup3:"Almost done" }[step];
+}
+function oauthNotice(p) { $("#auth-error").textContent = p + " sign-in needs OAuth client IDs (see README). For the demo, use email below."; }
+function buildChoices(el, items, key) {
+  el.innerHTML = "";
+  items.forEach(t => {
+    const b = document.createElement("button");
+    b.className = "choice"; b.textContent = t;
+    b.onclick = () => { el.querySelectorAll(".choice").forEach(x => x.classList.remove("sel")); b.classList.add("sel"); draft[key] = t; };
+    el.appendChild(b);
+  });
+}
+buildChoices($("#source-grid"), ["Friend","Social media","School / work","Search engine","Ad","Other"], "source");
+buildChoices($("#usage-grid"), ["Learning to draw","Generating art","Teaching art","Fun / hobby","Professional work","Other"], "usage");
+
+async function api(path, body) {
+  const r = await fetch(path, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
+  return { status: r.status, data: await r.json() };
+}
+function signupNext(n) {
+  $("#auth-error").textContent = "";
+  if (n === 2) {
+    if (!$("#su-name").value || !$("#su-email").value || !$("#su-pass").value || !$("#su-age").value || !$("#su-sex").value)
+      return $("#auth-error").textContent = "Please fill in every field.";
+  }
+  show("signup" + n);
+}
+async function finishSignup() {
+  if (!draft.source || !draft.usage) return $("#auth-error").textContent = "Pick one option in each list.";
+  const { status, data } = await api("/api/signup", {
+    name: $("#su-name").value, email: $("#su-email").value, password: $("#su-pass").value,
+    age: $("#su-age").value, sex: $("#su-sex").value, source: draft.source, usage: draft.usage
+  });
+  if (status === 409) return $("#auth-error").textContent = "An account with this email already exists.";
+  if (status !== 200) return $("#auth-error").textContent = "Signup failed, try again.";
+  document.cookie = "jiadoz_token=" + data.token + ";path=/;max-age=604800;samesite=lax";
+  location.href = "/";
+}
+async function doLogin() {
+  const { status, data } = await api("/api/login", { email: $("#li-email").value, password: $("#li-pass").value });
+  if (status !== 200) return $("#auth-error").textContent = "Wrong email or password.";
+  document.cookie = "jiadoz_token=" + data.token + ";path=/;max-age=604800;samesite=lax";
+  location.href = "/";
+}
+show("login");
+</script>
+</body>
+</html>
